@@ -2,3 +2,5 @@ SETUP-LINK.txt
 .DS_Store
 node_modules/
 *.local
+sample.*
+example-print-sheet.jpg
