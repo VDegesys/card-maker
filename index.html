@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#ff7ab8">
+<title>Card Maker</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎂</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400..800&family=Bungee&family=Caveat:wght@400..700&family=Chewy&family=Fredoka:wght@300..700&family=Luckiest+Guy&family=Pacifico&family=Patrick+Hand&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css?v=1787972359">
+</head>
+<body>
+
+<div id="app">
+
+  <header id="topbar">
+    <div class="brand"><span class="brand-emoji">🎂</span><span class="brand-text">Card Maker</span></div>
+
+    <div class="tabs" id="panelTabs" role="tablist">
+      <button class="tab is-active" data-panel="front" role="tab">Front</button>
+      <button class="tab" data-panel="back" role="tab">Back</button>
+    </div>
+
+    <div class="top-actions">
+      <button class="tbtn" id="btnUndo" title="Undo"><span>↩️</span><b>Undo</b></button>
+      <button class="tbtn" id="btnRedo" title="Redo"><span>↪️</span><b>Redo</b></button>
+      <button class="tbtn tbtn-cards" id="btnCards" title="My cards"><span>📚</span><b>My&nbsp;Cards</b></button>
+      <button class="tbtn tbtn-print" id="btnPrint" title="Print"><span>🖨️</span><b>Print</b></button>
+      <button class="tbtn tbtn-gear" id="btnGrownUps" title="Grown-ups">⚙️</button>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <nav id="tools" aria-label="Tools">
+      <button class="tool is-active" data-tool="move"><i>🖐️</i><b>Move</b></button>
+      <button class="tool" data-tool="draw"><i>🖍️</i><b>Draw</b></button>
+      <button class="tool" data-tool="erase"><i>🧽</i><b>Erase</b></button>
+      <button class="tool" data-tool="stickers"><i>⭐</i><b>Stickers</b></button>
+      <button class="tool" data-tool="text"><i>🔤</i><b>Words</b></button>
+      <button class="tool" data-tool="photo"><i>📷</i><b>Photos</b></button>
+      <button class="tool" data-tool="magic"><i>✨</i><b>Magic</b></button>
+      <button class="tool" data-tool="background"><i>🎨</i><b>Paper</b></button>
+      <button class="tool" data-tool="border"><i>🖼️</i><b>Frame</b></button>
+    </nav>
+
+    <section id="options" aria-live="polite"></section>
+
+    <div id="stage">
+      <div id="paperWrap">
+        <canvas id="canvas"></canvas>
+      </div>
+      <div id="stageHint" class="stage-hint"></div>
+    </div>
+
+  </main>
+</div>
+
+<!-- ============ Modals ============ -->
+
+<div class="modal-root" id="modalRoot" hidden>
+  <div class="modal-backdrop" data-close="1"></div>
+
+  <!-- Words -->
+  <div class="modal" id="modalText" hidden>
+    <h2>✏️ Add Words</h2>
+    <textarea id="textInput" rows="2" placeholder="Happy Birthday!" maxlength="120"></textarea>
+    <div class="field"><label>Pick a font</label><div class="chip-row" id="fontRow"></div></div>
+    <div class="field"><label>Pick a colour</label><div class="swatch-row" id="textColorRow"></div></div>
+    <div class="field"><label>Outline</label><div class="chip-row" id="textOutlineRow"></div></div>
+    <div class="field"><label>Preview</label><div class="text-preview" id="textPreview">Happy Birthday!</div></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close="1">Cancel</button>
+      <button class="btn btn-go" id="textOk">Put it on the card ✨</button>
+    </div>
+  </div>
+
+  <!-- Magic -->
+  <div class="modal modal-wide" id="modalMagic" hidden>
+    <h2>✨ Magic Pictures</h2>
+    <p class="modal-sub">Tell the computer what to draw and it will make a picture for your card!</p>
+    <textarea id="magicInput" rows="2" placeholder="a fluffy cat wearing a party hat" maxlength="220"></textarea>
+    <div class="field"><label>Need an idea? Tap one</label><div class="chip-row wrap" id="magicIdeas"></div></div>
+    <div class="field"><label>What kind of picture?</label>
+      <div class="chip-row" id="magicKind">
+        <button class="chip is-on" data-kind="sticker">🌟 A sticker</button>
+        <button class="chip" data-kind="scene">🖼️ A big picture</button>
+      </div>
+    </div>
+    <div class="magic-status" id="magicStatus" hidden></div>
+    <div class="magic-results" id="magicResults" hidden></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close="1">Close</button>
+      <button class="btn btn-go" id="magicGo">Make it! ✨</button>
+    </div>
+  </div>
+
+  <!-- Message ideas -->
+  <div class="modal" id="modalIdeas" hidden>
+    <h2>💡 Message Ideas</h2>
+    <p class="modal-sub">Who is the card for?</p>
+    <input id="ideaWho" type="text" placeholder="Grandma" maxlength="60">
+    <div class="chip-row" id="ideaTone">
+      <button class="chip is-on" data-tone="funny">😂 Funny</button>
+      <button class="chip" data-tone="sweet">🥰 Sweet</button>
+      <button class="chip" data-tone="silly">🤪 Silly</button>
+    </div>
+    <div class="idea-list" id="ideaList"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close="1">Close</button>
+      <button class="btn btn-go" id="ideaGo">Give me ideas 💡</button>
+    </div>
+  </div>
+
+  <!-- Print -->
+  <div class="modal modal-wide" id="modalPrint" hidden>
+    <h2>🖨️ Print Your Card</h2>
+    <div class="print-preview" id="printPreview"><div class="pp-spinner">Getting your card ready…</div></div>
+    <div class="pp-labels"><span>← back of card</span><span>front cover →</span></div>
+    <div class="pp-note" id="ppNote" hidden></div>
+    <div class="fold-steps">
+      <div class="fs"><span>1</span>Print this page</div>
+      <div class="fs"><span>2</span>Fold on the dotted line</div>
+      <div class="fs"><span>3</span>Write your message inside 💌</div>
+    </div>
+    <div class="field print-opts">
+      <label>Paper</label>
+      <div class="chip-row" id="paperRow">
+        <button class="chip is-on" data-paper="letter">US Letter</button>
+        <button class="chip" data-paper="a4">A4</button>
+      </div>
+      <label class="check"><input type="checkbox" id="optFold" checked> Show the fold line</label>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close="1">Not yet</button>
+      <button class="btn" id="btnSavePng">💾 Save picture</button>
+      <button class="btn btn-go" id="btnDoPrint">🖨️ Print it!</button>
+    </div>
+  </div>
+
+  <!-- My cards -->
+  <div class="modal modal-wide" id="modalCards" hidden>
+    <h2>📚 My Cards</h2>
+    <div class="cards-grid" id="cardsGrid"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close="1">Close</button>
+      <button class="btn btn-go" id="btnNewCard">➕ Start a new card</button>
+    </div>
+  </div>
+
+  <!-- Grown-ups -->
+  <div class="modal" id="modalGrown" hidden>
+    <h2>⚙️ Grown-Ups</h2>
+    <p class="modal-sub">Magic Pictures use Google's Gemini API. Paste an API key below; it is saved only in this browser and never uploaded anywhere except Google.</p>
+    <input id="keyInput" type="password" placeholder="Paste API key" autocomplete="off" spellcheck="false">
+    <div class="key-status" id="keyStatus"></div>
+    <details class="details">
+      <summary>How the one-time setup link works</summary>
+      <p>Open <code>…/card-maker/#setup=YOUR_KEY</code> once on a device. The key is stored in that browser's local storage and stripped from the address bar. The key is never part of the published website.</p>
+    </details>
+    <details class="details">
+      <summary>Reset</summary>
+      <p><button class="btn btn-ghost btn-sm" id="btnForgetKey">Forget the key on this device</button></p>
+    </details>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close="1">Close</button>
+      <button class="btn btn-go" id="btnSaveKey">Save key</button>
+    </div>
+  </div>
+
+  <!-- Welcome -->
+  <div class="modal" id="modalWelcome" hidden>
+    <h2>👋 Hello!</h2>
+    <p class="modal-sub">Let's make a birthday card you can really print out and give to someone.</p>
+    <div class="welcome-steps">
+      <div class="ws"><span>🎨</span><div><b>Decorate</b>Pick paper and a frame, draw, add stickers, words and photos.</div></div>
+      <div class="ws"><span>✨</span><div><b>Magic pictures</b>Type anything and the computer will draw it for you.</div></div>
+      <div class="ws"><span>🖨️</span><div><b>Print &amp; fold</b>Print one page, fold it in half, then write your message inside.</div></div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-go btn-block" id="welcomeGo">Let's make a card! 🎉</button>
+    </div>
+  </div>
+
+  <!-- Confirm -->
+  <div class="modal modal-small" id="modalConfirm" hidden>
+    <h2 id="confirmTitle">Are you sure?</h2>
+    <p class="modal-sub" id="confirmBody"></p>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" data-close="1">No, go back</button>
+      <button class="btn btn-danger" id="confirmYes">Yes, do it</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast" hidden></div>
+<div id="busy" class="busy" hidden><div class="busy-card"><div class="busy-spin"></div><div id="busyText">Working…</div></div></div>
+
+<input type="file" id="filePicker" accept="image/*" hidden>
+
+<!-- print target -->
+<div id="printSheet" aria-hidden="true"><img id="printImg" alt=""></div>
+<style id="pageStyle">@page { size: 11in 8.5in; margin: 0; }</style>
+
+<script src="js/data.js?v=1787972359"></script>
+<script src="js/model.js?v=1787972359"></script>
+<script src="js/render.js?v=1787972359"></script>
+<script src="js/editor.js?v=1787972359"></script>
+<script src="js/ai.js?v=1787972359"></script>
+<script src="js/app.js?v=1787972359"></script>
+</body>
+</html>
