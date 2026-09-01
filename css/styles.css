@@ -259,6 +259,9 @@ input,textarea{font-family:inherit}
 .fs{flex:1;min-width:130px;display:flex;align-items:center;gap:9px;background:#faf7ff;border-radius:14px;padding:11px 13px;font-size:13px;font-weight:600;color:var(--ink-soft)}
 .fs span{flex:0 0 24px;height:24px;border-radius:50%;background:var(--purple);color:#fff;display:flex;align-items:center;justify-content:center;font-size:13px}
 .print-opts{display:flex;flex-direction:column}
+.print-opts>label:not(.check){margin-top:12px}
+.print-opts>label:first-child{margin-top:0}
+.print-preview.single img{max-height:340px}
 
 .cards-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:12px;min-height:100px}
 .card-tile{border:0;background:#faf7ff;border-radius:16px;padding:9px;position:relative;transition:transform .1s}

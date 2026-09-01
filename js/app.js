@@ -169,6 +169,7 @@
     if (tool === 'move') return optMove(box);
     if (tool === 'draw') return optDraw(box);
     if (tool === 'erase') return optErase(box);
+    if (tool === 'fill') return optFill(box);
     if (tool === 'stickers') return optStickers(box);
     if (tool === 'text') return optText(box);
     if (tool === 'photo') return optPhoto(box);
@@ -278,6 +279,18 @@
     box.appendChild(group(null, clear));
   }
 
+  function optFill(box) {
+    box.appendChild(el('h3', 'opt-title', '🪣 Paint fill'));
+    box.appendChild(el('p', 'modal-sub', 'Tap any spot on the card and it fills with colour up to the lines around it. Draw a closed shape first, then tap inside it!'));
+    box.appendChild(group('Colour', swatches(S.color, c => { S.color = c; })));
+    box.appendChild(el('p', 'modal-sub', 'If the colour spills out, tap Undo, close the gap in your line and try again. 🧽 Erase rubs fills out too.'));
+    const clear = el('button', 'btn btn-block btn-sm', '🧽 Rub out all my drawing');
+    clear.addEventListener('click', () => confirmBox('Rub out the drawing?',
+      'Your stickers, words and photos will stay. You can still tap Undo.',
+      () => { CM.Editor.clearDrawing(); toast('Drawing cleared'); }));
+    box.appendChild(group(null, clear));
+  }
+
   function optStickers(box) {
     box.appendChild(el('h3', 'opt-title', '⭐ Stickers'));
     const tabs = el('div', 'sticker-tabs');
@@ -327,7 +340,7 @@
         const e2 = CM.Editor.place(CM.mk.shape(sh.id, S.color));
         CM.Editor.add(e2);
         setTool('move');
-        hint('Drag it around, or use the corners to resize');
+        hint('Drag it around, resize with ⤢, stretch with ↔ ↕');
       });
       sg.appendChild(b);
     });
@@ -342,7 +355,7 @@
     e2.rot = (Math.random() - 0.5) * 18;
     CM.Editor.add(e2);
     setTool('move');
-    hint('Drag it, spin it with ↻, resize with ⤢');
+    hint('Drag it, spin it with ↻, resize with ⤢, stretch with ↔ ↕');
   }
 
   function optText(box) {
@@ -663,7 +676,7 @@
         busy(false);
         addImageFromDataURL(url, false);
         setTool('move');
-        hint('Drag it, resize with ⤢ — try the Shape buttons!');
+        hint('Drag it, resize with ⤢ or stretch with ↔ ↕ — try the Shape buttons!');
       });
     };
     rd.onerror = () => { busy(false); toast('Could not open that photo'); };
@@ -719,32 +732,43 @@
      ============================================================ */
   let sheetBlobURL = null;
   let printPaper = 'letter';
+  let printMode = 'card';       // 'card' (both sides, fold in half) | 'front' | 'back' (one side, full page)
 
-  function buildSheet(paperId, showFold, safeEdge) {
+  function buildSheet(paperId, showFold, safeEdge, mode) {
     const DPI = 300;
     const ps = CM.PAPER_SIZES[paperId];
-    const sw = Math.round(ps.w * DPI), sh = Math.round(ps.h * DPI);
+    const single = mode === 'front' || mode === 'back';
+    /* the folded card prints landscape; a single side prints portrait so it can fill the page */
+    const sw = Math.round((single ? ps.h : ps.w) * DPI), sh = Math.round((single ? ps.w : ps.h) * DPI);
     const cv = document.createElement('canvas');
     cv.width = sw; cv.height = sh;
     const c = cv.getContext('2d');
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, sw, sh);
 
-    const half = sw / 2;
     const m = safeEdge ? Math.round(0.2 * DPI) : 0;
+    const draw = (panel, x, y, scale) => {
+      c.save();
+      c.translate(x, y);
+      CM.Render.panel(c, panel, scale);
+      c.restore();
+    };
+
+    if (single) {
+      const scale = Math.min((sw - 2 * m) / CM.PANEL_W, (sh - 2 * m) / CM.PANEL_H);
+      const pw = CM.PANEL_W * scale, ph = CM.PANEL_H * scale;
+      draw(S.card.panels[mode], (sw - pw) / 2, (sh - ph) / 2, scale);
+      return cv;
+    }
+
+    const half = sw / 2;
     const scale = Math.min((half - m) / CM.PANEL_W, (sh - 2 * m) / CM.PANEL_H);
     const pw = CM.PANEL_W * scale, ph = CM.PANEL_H * scale;
     const top = (sh - ph) / 2;
 
     /* left half = back of the card, right half = front cover.
        Both sit flush against the centre fold. */
-    const draw = (panel, x) => {
-      c.save();
-      c.translate(x, top);
-      CM.Render.panel(c, panel, scale);
-      c.restore();
-    };
-    draw(S.card.panels.back, half - pw);
-    draw(S.card.panels.front, half);
+    draw(S.card.panels.back, half - pw, top, scale);
+    draw(S.card.panels.front, half, top, scale);
 
     if (showFold) {
       c.save();
@@ -760,10 +784,17 @@
   function refreshPrint() {
     const showFold = $('#optFold').checked;
     const safeEdge = true;
+    const single = printMode !== 'card';
     const prev = $('#printPreview');
     prev.innerHTML = '<div class="pp-spinner">Getting your card ready…</div>';
+    prev.classList.toggle('single', single);
+    $('#ppLabels').hidden = single;
+    $('#foldSteps').hidden = single;
+    $('#singleSteps').hidden = !single;
+    $('#foldOpt').hidden = single;
+    printNote();
     setTimeout(() => {
-      const cv = buildSheet(printPaper, showFold, safeEdge);
+      const cv = buildSheet(printPaper, showFold, safeEdge, printMode);
       cv.toBlob(blob => {
         if (sheetBlobURL) URL.revokeObjectURL(sheetBlobURL);
         sheetBlobURL = URL.createObjectURL(blob);
@@ -772,7 +803,8 @@
         const img = new Image();
         img.src = sheetBlobURL;
         prev.appendChild(img);
-        $('#pageStyle').textContent = '@page { size: ' + CM.PAPER_SIZES[printPaper].css + '; margin: 0; }';
+        const ps = CM.PAPER_SIZES[printPaper];
+        $('#pageStyle').textContent = '@page { size: ' + (single ? ps.cssPortrait : ps.css) + '; margin: 0; }';
       }, 'image/png');
     }, 30);
   }
@@ -784,6 +816,13 @@
     printPaper = b.dataset.paper;
     refreshPrint();
   });
+  $('#printModeRow').addEventListener('click', e => {
+    const b = e.target.closest('.chip'); if (!b) return;
+    $$('#printModeRow .chip').forEach(c => c.classList.remove('is-on'));
+    b.classList.add('is-on');
+    printMode = b.dataset.mode;
+    refreshPrint();
+  });
   $('#optFold').addEventListener('change', refreshPrint);
 
   function printNote() {
@@ -791,7 +830,7 @@
     const back = S.card.panels.back;
     const plainBack = !back.els.length && back.frame.id === 'none' &&
       (!back.paper || back.paper.id === 'white') && !(back.paper && back.paper.c1);
-    if (plainBack) {
+    if (plainBack && printMode !== 'front') {
       note.hidden = false;
       note.innerHTML = '💡 The back of your card is still empty. Tap <b>Back</b> at the top to decorate it — or leave it plain, that works too!';
     } else note.hidden = true;
@@ -800,7 +839,6 @@
   $('#btnPrint').addEventListener('click', () => {
     S.selId = null; CM.Editor.invalidate();
     showModal('#modalPrint');
-    printNote();
     refreshPrint();
   });
 
@@ -815,7 +853,8 @@
     if (!sheetBlobURL) { toast('Still getting ready…'); return; }
     const a = document.createElement('a');
     a.href = sheetBlobURL;
-    a.download = (S.card.name || 'my-card').replace(/[^\w\- ]+/g, '') + '.png';
+    const suffix = printMode === 'card' ? '' : '-' + printMode;
+    a.download = (S.card.name || 'my-card').replace(/[^\w\- ]+/g, '') + suffix + '.png';
     document.body.appendChild(a); a.click(); a.remove();
     toast('Saved to your downloads 💾');
   });
@@ -888,11 +927,11 @@
   $('#btnNewCard').addEventListener('click', () => {
     confirmBox('Start a new card?', 'Your card so far is saved in My Cards.', async () => {
       await CM.Store.save(S.card, CM.Render.toCanvas(S.card.panels.front, 200).toDataURL('image/jpeg', 0.7));
+      CM.History.reset();
       CM.Assets.gc({ panels: {} });
       S.card = CM.newCard();
       S.selId = null;
       S.panelKey = 'front';
-      CM.History.reset();
       syncTabs();
       CM.Editor.invalidate();
       renderOptions();
@@ -941,6 +980,7 @@
   const TOOL_HINTS = {
     draw: '🖍️ Now drag on the card to draw!',
     erase: '🧽 Drag over your drawing to rub it out',
+    fill: '🪣 Tap a spot on the card to fill it with colour',
     stickers: '⭐ Tap a sticker to pop it on your card',
     text: '🔤 Tap "Add some words"',
     photo: '📷 Tap "Choose a photo"',

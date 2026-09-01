@@ -452,6 +452,7 @@
     ctx.save();
     ctx.translate(el.x, el.y);
     ctx.rotate((el.rot || 0) * Math.PI / 180);
+    ctx.scale(el.sx || 1, el.sy || 1);          // free stretch from the ↔ / ↕ handles
     ctx.font = fontString(el);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -476,6 +477,7 @@
     ctx.save();
     ctx.translate(el.x, el.y);
     ctx.rotate((el.rot || 0) * Math.PI / 180);
+    ctx.scale(el.sx || 1, el.sy || 1);          // free stretch from the ↔ / ↕ handles
     ctx.font = el.size + 'px ' + EMOJI;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
@@ -534,9 +536,17 @@
     ctx.restore();
   }
 
+  /* a paint-bucket fill is a pre-computed raster placed at its bounding box */
+  function drawFill(ctx, el) {
+    const im = CM.Assets.img(el.img);
+    if (!im) return;
+    ctx.drawImage(im, el.bx, el.by, el.bw, el.bh);
+  }
+
   function drawEl(ctx, el) {
     switch (el.t) {
       case 'stroke': return drawStroke(ctx, el);
+      case 'fill': return drawFill(ctx, el);
       case 'sticker': return drawSticker(ctx, el);
       case 'text': return drawText(ctx, el);
       case 'image': return drawImage(ctx, el);
@@ -552,14 +562,15 @@
 
   /* half-width / half-height of the element in its own (unrotated) space */
   function halfSize(el) {
-    if (el.t === 'sticker') return [el.size * 0.56, el.size * 0.56];
+    const sx = el.sx || 1, sy = el.sy || 1;
+    if (el.t === 'sticker') return [el.size * 0.56 * sx, el.size * 0.56 * sy];
     if (el.t === 'text') {
       measureCtx.font = fontString(el);
       const lines = textLines(el);
       let w = 0;
       lines.forEach(l => { w = Math.max(w, measureCtx.measureText(l).width); });
       const lh = el.size * 1.16;
-      return [Math.max(16, w / 2 + el.size * 0.12), Math.max(12, (lines.length * lh) / 2)];
+      return [Math.max(16, w / 2 + el.size * 0.12) * sx, Math.max(12, (lines.length * lh) / 2) * sy];
     }
     return [el.w / 2, el.h / 2];
   }
@@ -573,7 +584,7 @@
   CM.localPoint = localPoint;
 
   CM.hitEl = function (el, x, y, pad) {
-    if (el.t === 'stroke') return false;
+    if (el.t === 'stroke' || el.t === 'fill') return false;   // drawing is not selectable
     const [hw, hh] = halfSize(el);
     const [lx, ly] = localPoint(el, x, y);
     pad = pad || 0;

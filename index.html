@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400..800&family=Bungee&family=Caveat:wght@400..700&family=Chewy&family=Fredoka:wght@300..700&family=Luckiest+Guy&family=Pacifico&family=Patrick+Hand&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=1787972359">
+<link rel="stylesheet" href="css/styles.css?v=1788000001">
 </head>
 <body>
 
@@ -38,6 +38,7 @@
       <button class="tool is-active" data-tool="move"><i>🖐️</i><b>Move</b></button>
       <button class="tool" data-tool="draw"><i>🖍️</i><b>Draw</b></button>
       <button class="tool" data-tool="erase"><i>🧽</i><b>Erase</b></button>
+      <button class="tool" data-tool="fill"><i>🪣</i><b>Fill</b></button>
       <button class="tool" data-tool="stickers"><i>⭐</i><b>Stickers</b></button>
       <button class="tool" data-tool="text"><i>🔤</i><b>Words</b></button>
       <button class="tool" data-tool="photo"><i>📷</i><b>Photos</b></button>
@@ -118,20 +119,31 @@
   <div class="modal modal-wide" id="modalPrint" hidden>
     <h2>🖨️ Print Your Card</h2>
     <div class="print-preview" id="printPreview"><div class="pp-spinner">Getting your card ready…</div></div>
-    <div class="pp-labels"><span>← back of card</span><span>front cover →</span></div>
+    <div class="pp-labels" id="ppLabels"><span>← back of card</span><span>front cover →</span></div>
     <div class="pp-note" id="ppNote" hidden></div>
-    <div class="fold-steps">
+    <div class="fold-steps" id="foldSteps">
       <div class="fs"><span>1</span>Print this page</div>
       <div class="fs"><span>2</span>Fold on the dotted line</div>
       <div class="fs"><span>3</span>Write your message inside 💌</div>
     </div>
+    <div class="fold-steps" id="singleSteps" hidden>
+      <div class="fs"><span>1</span>Print this page</div>
+      <div class="fs"><span>2</span>One side fills the whole page</div>
+      <div class="fs"><span>3</span>Hang it up or cut it out ✂️</div>
+    </div>
     <div class="field print-opts">
+      <label>What to print</label>
+      <div class="chip-row" id="printModeRow">
+        <button class="chip is-on" data-mode="card">🃏 Whole card, fold in half</button>
+        <button class="chip" data-mode="front">Front only, full page</button>
+        <button class="chip" data-mode="back">Back only, full page</button>
+      </div>
       <label>Paper</label>
       <div class="chip-row" id="paperRow">
         <button class="chip is-on" data-paper="letter">US Letter</button>
         <button class="chip" data-paper="a4">A4</button>
       </div>
-      <label class="check"><input type="checkbox" id="optFold" checked> Show the fold line</label>
+      <label class="check" id="foldOpt"><input type="checkbox" id="optFold" checked> Show the fold line</label>
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" data-close="1">Not yet</button>
@@ -204,11 +216,12 @@
 <div id="printSheet" aria-hidden="true"><img id="printImg" alt=""></div>
 <style id="pageStyle">@page { size: 11in 8.5in; margin: 0; }</style>
 
-<script src="js/data.js?v=1787972359"></script>
-<script src="js/model.js?v=1787972359"></script>
-<script src="js/render.js?v=1787972359"></script>
-<script src="js/editor.js?v=1787972359"></script>
-<script src="js/ai.js?v=1787972359"></script>
-<script src="js/app.js?v=1787972359"></script>
+<script src="js/data.js?v=1788000001"></script>
+<script src="js/model.js?v=1788000001"></script>
+<script src="js/render.js?v=1788000001"></script>
+<script src="js/editor.js?v=1788000001"></script>
+<script src="js/fill.js?v=1788000001"></script>
+<script src="js/ai.js?v=1788000001"></script>
+<script src="js/app.js?v=1788000001"></script>
 </body>
 </html>

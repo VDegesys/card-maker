@@ -88,12 +88,21 @@
     const cs = Math.cos(a), sn = Math.sin(a);
     const corner = (lx, ly) => [el.x + lx * cs - ly * sn, el.y + lx * sn + ly * cs];
     return {
-      hw: hw + pad, hh: hh + pad, a,
+      hw: hw + pad, hh: hh + pad, a, pad,
       del: corner(-(hw + pad), -(hh + pad)),
       rot: corner(hw + pad, -(hh + pad)),
       size: corner(hw + pad, hh + pad),
-      copy: corner(-(hw + pad), hh + pad)
+      copy: corner(-(hw + pad), hh + pad),
+      /* edge handles: width only (right edge) and height only (bottom edge) */
+      w: corner(hw + pad, 0),
+      h: corner(0, hh + pad)
     };
+  }
+
+  /* edge handles are hidden while the box is too small for them to sit clear of the corners */
+  function edgeVisible(hp) {
+    const min = HANDLE_PX * 2.3 / cssScale;
+    return { w: hp.hh >= min, h: hp.hw >= min };
   }
 
   function drawSelection(c) {
@@ -111,19 +120,23 @@
     c.stroke();
     c.restore();
 
-    const btn = (pos, bg, glyph) => {
+    const btn = (pos, bg, glyph, rot) => {
       c.save();
       c.translate(pos[0], pos[1]);
       c.fillStyle = bg;
       c.beginPath(); c.arc(0, 0, r, 0, 7); c.fill();
       c.lineWidth = 3 / cssScale; c.strokeStyle = '#fff';
       c.stroke();
+      if (rot) c.rotate(rot);
       c.fillStyle = '#fff';
       c.font = '700 ' + (r * 1.15) + 'px "Fredoka",sans-serif';
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.fillText(glyph, 0, r * 0.06);
       c.restore();
     };
+    const ev = edgeVisible(hp);
+    if (ev.w) btn(hp.w, '#1fc8b0', '↔', hp.a);
+    if (ev.h) btn(hp.h, '#1fc8b0', '↕', hp.a);
     btn(hp.del, '#ff5b5b', '✕');
     btn(hp.rot, '#3aa7ff', '↻');
     btn(hp.copy, '#4ecb71', '＋');
@@ -135,6 +148,9 @@
     const r = (HANDLE_PX + 7) / cssScale;
     for (const k of ['del', 'rot', 'size', 'copy'])
       if (Math.hypot(x - hp[k][0], y - hp[k][1]) <= r) return k;
+    const ev = edgeVisible(hp);
+    for (const k of ['w', 'h'])
+      if (ev[k] && Math.hypot(x - hp[k][0], y - hp[k][1]) <= r) return k;
     return null;
   }
 
@@ -151,11 +167,12 @@
     return el._bb;
   }
 
-  function eraseAt(x, y, r) {
+  function eraseAt(x, y, r, touched) {
     const p = CM.panel();
     let changed = false;
     for (let i = p.els.length - 1; i >= 0; i--) {
       const el = p.els[i];
+      if (el.t === 'fill') { if (CM.Fill.erase(el, x, y, r, touched)) changed = true; continue; }
       if (el.t !== 'stroke' || !el.pts.length) continue;
       const bb = strokeBBox(el);
       if (x + r < bb[0] || x - r > bb[2] || y + r < bb[1] || y - r > bb[3]) continue;
@@ -204,9 +221,21 @@
 
     if (tool === 'erase') {
       CM.History.push();
-      drag = { mode: 'erase' };
+      drag = { mode: 'erase', touched: new Set() };
       eraseCursor = { x, y, r: S.eraseSize / 2 };
-      if (eraseAt(x, y, S.eraseSize / 2)) invalidate(); else schedule();
+      if (eraseAt(x, y, S.eraseSize / 2, drag.touched)) invalidate(); else schedule();
+      return;
+    }
+
+    if (tool === 'fill') {
+      const f = CM.Fill.create(CM.panel(), x, y, S.color);
+      if (f) {
+        CM.History.push();
+        CM.panel().els.push(f);
+        invalidate();
+        CM.onChange && CM.onChange();
+      }
+      drag = null;
       return;
     }
 
@@ -228,6 +257,18 @@
           mode: 'size', el: sel, d0,
           base: sel.t === 'text' || sel.t === 'sticker' ? sel.size : null,
           bw: sel.w, bh: sel.h
+        };
+        return;
+      }
+      if (h === 'w' || h === 'h') {
+        CM.History.push();
+        const [hw0, hh0] = CM.halfSize(sel);
+        drag = {
+          mode: 'stretch', axis: h, el: sel,
+          half: h === 'w' ? hw0 : hh0,
+          scalable: sel.t === 'text' || sel.t === 'sticker',
+          s0: h === 'w' ? (sel.sx || 1) : (sel.sy || 1),
+          d0: h === 'w' ? sel.w : sel.h
         };
         return;
       }
@@ -270,7 +311,7 @@
     }
     if (drag.mode === 'erase') {
       eraseCursor = { x, y, r: S.eraseSize / 2 };
-      if (eraseAt(x, y, S.eraseSize / 2)) invalidate(); else schedule();
+      if (eraseAt(x, y, S.eraseSize / 2, drag.touched)) invalidate(); else schedule();
       return;
     }
     if (drag.mode === 'move') {
@@ -290,10 +331,25 @@
       return;
     }
     if (drag.mode === 'size') {
+      /* corner handle: uniform scale, so the width-to-height ratio never changes */
       const d = Math.hypot(x - drag.el.x, y - drag.el.y) || 1;
       const k = clamp(d / drag.d0, 0.12, 12);
       if (drag.base != null) drag.el.size = clamp(drag.base * k, 12, 900);
       else { drag.el.w = clamp(drag.bw * k, 20, W * 3); drag.el.h = clamp(drag.bh * k, 20, H * 3); }
+      invalidate();
+      return;
+    }
+    if (drag.mode === 'stretch') {
+      /* edge handle: one axis only; the box edge follows the pointer in the element's own frame */
+      const [lx, ly] = CM.localPoint(drag.el, x, y);
+      const want = (drag.axis === 'w' ? lx : ly) - 12;               // 12 = handle padding
+      const k = clamp(want / (drag.half || 1), 0.05, 20);
+      const el = drag.el;
+      if (drag.scalable) {
+        const v = clamp(drag.s0 * k, 0.2, 6);
+        if (drag.axis === 'w') el.sx = v; else el.sy = v;
+      } else if (drag.axis === 'w') el.w = clamp(drag.d0 * k, 20, W * 3);
+      else el.h = clamp(drag.d0 * k, 20, H * 3);
       invalidate();
     }
   }
@@ -412,7 +468,7 @@
     clearDrawing() {
       CM.History.push();
       const p = CM.panel();
-      p.els = p.els.filter(e => e.t !== 'stroke');
+      p.els = p.els.filter(e => e.t !== 'stroke' && e.t !== 'fill');
       invalidate(); CM.onChange && CM.onChange();
     }
   };

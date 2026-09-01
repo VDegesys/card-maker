@@ -9,9 +9,18 @@
 
   /* ---------------- image assets ----------------
      Element objects only hold an asset id, so undo snapshots stay tiny. */
-  const assets = new Map();      // id -> dataURL
-  const decoded = new Map();     // id -> HTMLImageElement (ready)
+  const assets = new Map();      // id -> dataURL (null while a canvas asset is still un-encoded)
+  const decoded = new Map();     // id -> HTMLImageElement or HTMLCanvasElement (ready to draw)
   const born = new Map();        // id -> timestamp, so gc cannot race a pending insert
+  const stale = new Set();       // canvas assets whose dataURL needs re-encoding
+
+  /* encode a canvas-backed asset to a dataURL (lazily, so pixel edits stay cheap) */
+  function flush(id) {
+    if (!stale.has(id)) return;
+    const cv = decoded.get(id);
+    if (cv) assets.set(id, cv.toDataURL('image/png'));
+    stale.delete(id);
+  }
 
   const Assets = {
     add(dataURL) {
@@ -21,10 +30,31 @@
       Assets.decode(id);
       return id;
     },
-    put(id, dataURL) { assets.set(id, dataURL); born.set(id, Date.now()); Assets.decode(id); },
-    url(id) { return assets.get(id); },
+    /* register a canvas as an asset; it is drawn directly and encoded only when saved */
+    addCanvas(cv) {
+      const id = 'a' + uid();
+      assets.set(id, null);
+      decoded.set(id, cv);
+      stale.add(id);
+      born.set(id, Date.now());
+      return id;
+    },
+    /* copy an asset into a fresh, editable canvas asset (so undo keeps the original pixels) */
+    cloneToCanvas(id) {
+      const src = decoded.get(id);
+      if (!src) return null;
+      const cv = document.createElement('canvas');
+      cv.width = src.naturalWidth || src.width;
+      cv.height = src.naturalHeight || src.height;
+      cv.getContext('2d').drawImage(src, 0, 0);
+      return Assets.addCanvas(cv);
+    },
+    /* mark a canvas asset as edited so it is re-encoded on the next save */
+    touch(id) { if (decoded.get(id) instanceof HTMLCanvasElement) stale.add(id); },
+    put(id, dataURL) { assets.set(id, dataURL); stale.delete(id); born.set(id, Date.now()); Assets.decode(id); },
+    url(id) { flush(id); return assets.get(id); },
     img(id) { return decoded.get(id); },
-    all() { return Object.fromEntries(assets); },
+    all() { for (const id of [...stale]) flush(id); return Object.fromEntries(assets); },
     decode(id) {
       const url = assets.get(id);
       if (!url || decoded.has(id)) return Promise.resolve(decoded.get(id));
@@ -36,16 +66,20 @@
       });
     },
     decodeAll() { return Promise.all([...assets.keys()].map(k => Assets.decode(k))); },
-    /* drop assets no longer referenced by the card */
+    /* drop assets no longer referenced by the card or by any undo / redo snapshot */
     gc(card) {
       const used = new Set();
-      for (const p of Object.values(card.panels || {}))
-        for (const el of p.els) if (el.img) used.add(el.img);
+      const mark = c => {
+        for (const p of Object.values((c && c.panels) || {}))
+          for (const el of p.els) if (el.img) used.add(el.img);
+      };
+      mark(card);
+      CM.History.cards().forEach(mark);
       const now = Date.now();
       for (const k of [...assets.keys()]) {
         if (used.has(k)) continue;
         if (now - (born.get(k) || 0) < 20000) continue;   // just added, element not attached yet
-        assets.delete(k); decoded.delete(k); born.delete(k);
+        assets.delete(k); decoded.delete(k); born.delete(k); stale.delete(k);
       }
     }
   };
@@ -74,7 +108,9 @@
     sticker: (ch) => ({ id: uid(), t: 'sticker', ch, x: W / 2, y: H / 2, size: 130, rot: 0 }),
     text: (o) => Object.assign({ id: uid(), t: 'text', text: 'Hello', x: W / 2, y: H / 2, size: 64, rot: 0, font: 'luckiest', color: '#ff3b6b', outline: 'white' }, o),
     image: (imgId, w, h) => ({ id: uid(), t: 'image', img: imgId, x: W / 2, y: H / 2, w, h, rot: 0, shape: 'rect' }),
-    shape: (kind, color) => ({ id: uid(), t: 'shape', kind, x: W / 2, y: H / 2, w: 220, h: 200, rot: 0, color })
+    shape: (kind, color) => ({ id: uid(), t: 'shape', kind, x: W / 2, y: H / 2, w: 220, h: 200, rot: 0, color }),
+    /* a paint-bucket fill: a cropped raster (asset) covering bx,by,bw,bh in card units */
+    fill: (imgId, color, x, y, bx, by, bw, bh) => ({ id: uid(), t: 'fill', img: imgId, color, x, y, bx, by, bw, bh })
   };
 
   /* ---------------- state ---------------- */
@@ -128,6 +164,8 @@
     },
     canUndo: () => undoStack.length > 0,
     canRedo: () => redoStack.length > 0,
+    /* every card snapshot still reachable through undo / redo */
+    cards: () => undoStack.concat(redoStack),
     reset() { undoStack.length = 0; redoStack.length = 0; CM.onHistory && CM.onHistory(); }
   };
 
@@ -187,7 +225,7 @@
 
     /* load a record into live state */
     async adopt(rec) {
-      assets.clear(); decoded.clear(); born.clear();
+      assets.clear(); decoded.clear(); born.clear(); stale.clear();
       for (const [k, v] of Object.entries(rec.assets || {})) { assets.set(k, v); born.set(k, Date.now()); }
       await Assets.decodeAll();
       state.card = rec.card;
