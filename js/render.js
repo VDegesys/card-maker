@@ -4,7 +4,6 @@
 'use strict';
 (function (CM) {
 
-  const W = CM.PANEL_W, H = CM.PANEL_H;
   const EMOJI = '"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji","Twemoji Mozilla",sans-serif';
 
   /* deterministic pseudo-random so patterns/brushes never shimmer */
@@ -105,6 +104,7 @@
      PAPER (backgrounds)
      ============================================================ */
   function drawPaper(ctx, paperRef) {
+    const { w: W, h: H } = CM.dims();
     const def = CM.PAPERS.find(p => p.id === (paperRef && paperRef.id)) || CM.PAPERS[0];
     const c1 = paperRef.c1 || def.c1, c2 = paperRef.c2 || def.c2;
 
@@ -212,6 +212,7 @@
      ============================================================ */
   function drawFrame(ctx, frame) {
     if (!frame || frame.id === 'none') return;
+    const { w: W, h: H } = CM.dims();
     const c = frame.color || '#ff5fa2';
     const m = 26;                                   // margin from the paper edge
     const x0 = m, y0 = m, x1 = W - m, y1 = H - m;
@@ -600,6 +601,7 @@
 
     panel(ctx, panel, scale, opts) {
       opts = opts || {};
+      const { w: W, h: H } = CM.dims();
       ctx.save();
       ctx.scale(scale, scale);
       ctx.clearRect(0, 0, W, H);
@@ -618,6 +620,7 @@
 
     /* offscreen render of a panel at a given pixel width */
     toCanvas(panel, pxWidth) {
+      const { w: W, h: H } = CM.dims();
       const scale = pxWidth / W;
       const cv = document.createElement('canvas');
       cv.width = Math.round(W * scale);

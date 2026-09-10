@@ -100,10 +100,11 @@ CM.FRAMES = [
   { id: 'tape',     label: 'Tape' }
 ];
 
-/* w/h are the landscape page (folded card); cssPortrait is used when one side fills a page */
+/* w/h are inches for the landscape page (folded card); cssPortrait is the same
+   paper turned upright; ptW/ptH are PDF points (1/72in) for the landscape page */
 CM.PAPER_SIZES = {
-  letter: { label: 'US Letter', w: 11,    h: 8.5,   css: '11in 8.5in',  cssPortrait: '8.5in 11in' },
-  a4:     { label: 'A4',        w: 11.69, h: 8.27,  css: '297mm 210mm', cssPortrait: '210mm 297mm' }
+  letter: { label: 'US Letter', w: 11,    h: 8.5,   css: '11in 8.5in',  cssPortrait: '8.5in 11in',  ptW: 792,    ptH: 612 },
+  a4:     { label: 'A4',        w: 11.69, h: 8.27,  css: '297mm 210mm', cssPortrait: '210mm 297mm', ptW: 841.89, ptH: 595.28 }
 };
 
 CM.MAGIC_IDEAS = [

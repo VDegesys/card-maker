@@ -7,7 +7,6 @@
 'use strict';
 (function (CM) {
 
-  const W = CM.PANEL_W, H = CM.PANEL_H;
   const FILL_K = 2;        // raster resolution: pixels per card unit
   const TOL = 40;          // per-channel colour tolerance (0-255)
 
@@ -62,6 +61,7 @@
 
     /* build a fill element for the tapped point, or null if the tap is off the paper */
     create(panel, x, y, color) {
+      const { w: W, h: H } = CM.dims();
       if (x < 0 || y < 0 || x >= W || y >= H) return null;
       const src = CM.Render.toCanvas(panel, W * FILL_K);
       const w = src.width, h = src.height;

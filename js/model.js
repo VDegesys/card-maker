@@ -96,19 +96,31 @@
       name: 'My card',
       created: Date.now(),
       updated: Date.now(),
+      orient: 'portrait',            // 'portrait' (tall) or 'landscape' (wide)
       panels: { front: newPanel('white'), back: newPanel('white') }
     };
   };
 
+  /* ---------------- panel size ----------------
+     A portrait card panel is PANEL_W x PANEL_H; a landscape card simply swaps
+     the two. Everything that draws or places things asks CM.dims() at call
+     time, so the whole app follows the current card's orientation. */
+  CM.isLandscape = () => !!(CM.state && CM.state.card && CM.state.card.orient === 'landscape');
+  CM.dims = function () {
+    return CM.isLandscape()
+      ? { w: CM.PANEL_H, h: CM.PANEL_W }
+      : { w: CM.PANEL_W, h: CM.PANEL_H };
+  };
+
   /* ---------------- element factories ---------------- */
-  const W = CM.PANEL_W, H = CM.PANEL_H;
+  const cx = () => CM.dims().w / 2, cy = () => CM.dims().h / 2;
 
   CM.mk = {
     stroke: (color, size, brush) => ({ id: uid(), t: 'stroke', pts: [], color, size, brush, seed: Math.floor(Math.random() * 9999) }),
-    sticker: (ch) => ({ id: uid(), t: 'sticker', ch, x: W / 2, y: H / 2, size: 130, rot: 0 }),
-    text: (o) => Object.assign({ id: uid(), t: 'text', text: 'Hello', x: W / 2, y: H / 2, size: 64, rot: 0, font: 'luckiest', color: '#ff3b6b', outline: 'white' }, o),
-    image: (imgId, w, h) => ({ id: uid(), t: 'image', img: imgId, x: W / 2, y: H / 2, w, h, rot: 0, shape: 'rect' }),
-    shape: (kind, color) => ({ id: uid(), t: 'shape', kind, x: W / 2, y: H / 2, w: 220, h: 200, rot: 0, color }),
+    sticker: (ch) => ({ id: uid(), t: 'sticker', ch, x: cx(), y: cy(), size: 130, rot: 0 }),
+    text: (o) => Object.assign({ id: uid(), t: 'text', text: 'Hello', x: cx(), y: cy(), size: 64, rot: 0, font: 'luckiest', color: '#ff3b6b', outline: 'white' }, o),
+    image: (imgId, w, h) => ({ id: uid(), t: 'image', img: imgId, x: cx(), y: cy(), w, h, rot: 0, shape: 'rect' }),
+    shape: (kind, color) => ({ id: uid(), t: 'shape', kind, x: cx(), y: cy(), w: 220, h: 200, rot: 0, color }),
     /* a paint-bucket fill: a cropped raster (asset) covering bx,by,bw,bh in card units */
     fill: (imgId, color, x, y, bx, by, bw, bh) => ({ id: uid(), t: 'fill', img: imgId, color, x, y, bx, by, bw, bh })
   };
@@ -129,6 +141,47 @@
   };
 
   CM.panel = () => state.card.panels[state.panelKey];
+
+  /* ---------------- orientation ----------------
+     Turn the card between tall and wide. Positions (and stroke points) are
+     mapped proportionally onto the new panel so nothing falls off the edge,
+     and turning back restores the original layout. Anything that would no
+     longer fit is shrunk to fit. Caller is responsible for History.push(). */
+  CM.setOrientation = function (orient) {
+    orient = orient === 'landscape' ? 'landscape' : 'portrait';
+    const card = state.card;
+    const cur = card.orient === 'landscape' ? 'landscape' : 'portrait';
+    if (orient === cur) return false;
+
+    const from = CM.dims();
+    card.orient = orient;
+    const to = CM.dims();
+    const kx = to.w / from.w, ky = to.h / from.h;
+
+    for (const p of Object.values(card.panels)) {
+      for (const el of p.els) {
+        if (el.t === 'stroke') {
+          el.pts = el.pts.map(pt => [pt[0] * kx, pt[1] * ky]);
+          el._bb = null;
+          continue;
+        }
+        if (el.t === 'fill') {
+          /* a fill is a raster covering a box in card units; stretch the box like a stroke */
+          el.x *= kx; el.y *= ky;
+          el.bx *= kx; el.by *= ky; el.bw *= kx; el.bh *= ky;
+          continue;
+        }
+        el.x *= kx; el.y *= ky;
+        const [hw, hh] = CM.halfSize(el);
+        const k = Math.min(1, to.w / (hw * 2), to.h / (hh * 2));
+        if (k < 1) {
+          if (el.t === 'text' || el.t === 'sticker') el.size *= k;
+          else { el.w *= k; el.h *= k; }
+        }
+      }
+    }
+    return true;
+  };
   CM.selected = function () {
     const p = CM.panel();
     return p.els.find(e => e.id === state.selId) || null;

@@ -254,6 +254,9 @@ input,textarea{font-family:inherit}
 .pp-spinner{color:var(--ink-soft);font-size:14px}
 .pp-labels{display:flex;margin-top:8px}
 .pp-labels span{flex:1;text-align:center;font-size:12px;font-weight:600;color:var(--ink-soft);text-transform:uppercase;letter-spacing:.6px}
+.pp-labels.stacked{flex-direction:column;gap:4px}
+.pp-labels.stacked span{text-transform:none;letter-spacing:0;font-size:13px}
+.print-preview.tall img{max-height:360px}
 .pp-note{margin-top:12px;background:#fff7e6;border-radius:14px;padding:11px 14px;font-size:13px;line-height:1.45;color:#8a6414}
 .fold-steps{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
 .fs{flex:1;min-width:130px;display:flex;align-items:center;gap:9px;background:#faf7ff;border-radius:14px;padding:11px 13px;font-size:13px;font-weight:600;color:var(--ink-soft)}
@@ -267,6 +270,7 @@ input,textarea{font-family:inherit}
 .card-tile{border:0;background:#faf7ff;border-radius:16px;padding:9px;position:relative;transition:transform .1s}
 .card-tile:active{transform:scale(.96)}
 .card-tile img{width:100%;aspect-ratio:.647;object-fit:cover;border-radius:10px;background:#fff;box-shadow:0 2px 8px rgba(44,35,64,.16)}
+.card-tile.wide img{aspect-ratio:1.545;object-fit:contain}
 .card-tile b{display:block;font-size:12px;margin-top:7px;color:var(--ink-soft);font-weight:600}
 .card-tile .del{
   position:absolute;top:-6px;right:-6px;width:28px;height:28px;border-radius:50%;
@@ -351,6 +355,11 @@ input,textarea{font-family:inherit}
   .tbtn-gear{min-width:40px;font-size:17px}
 }
 @media (max-width:430px){
+  #topbar{gap:4px;padding:8px 6px}
+  .tab{padding:8px 10px;font-size:14px}
+  .top-actions{gap:4px}
+  .tbtn{min-width:40px;padding:6px 4px}
+  .tbtn-gear{min-width:38px}
   .tbtn-cards{display:none}
   .modal-actions{gap:6px}
   .modal-actions .btn{flex:1;padding:12px 8px;font-size:14px}

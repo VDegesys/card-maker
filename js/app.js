@@ -117,17 +117,21 @@
   /* ============================================================
      thumbnails for paper / frame pickers
      ============================================================ */
-  const TH_W = 52, TH_H = 80, TH_K = Math.min(window.devicePixelRatio || 1, 3);
+  const TH_K = Math.min(window.devicePixelRatio || 1, 3);
   function thumbCanvas() {
+    /* 52 x 80 for a tall card, 80 x 52 for a wide one */
+    const land = CM.isLandscape();
+    const tw = land ? 80 : 52, th = land ? 52 : 80;
     const cv = document.createElement('canvas');
-    cv.width = Math.round(TH_W * TH_K); cv.height = Math.round(TH_H * TH_K);
-    cv.style.width = TH_W + 'px'; cv.style.height = TH_H + 'px';
+    cv.width = Math.round(tw * TH_K); cv.height = Math.round(th * TH_K);
+    cv.style.width = tw + 'px'; cv.style.height = th + 'px';
     return cv;
   }
   function paperThumb(def) {
     const cv = thumbCanvas();
     const c = cv.getContext('2d');
-    c.save(); c.scale(cv.width / CM.PANEL_W, cv.height / CM.PANEL_H);
+    const d = CM.dims();
+    c.save(); c.scale(cv.width / d.w, cv.height / d.h);
     CM.Render.paper(c, { id: def.id });
     c.restore();
     return cv;
@@ -135,8 +139,9 @@
   function frameThumb(def, color) {
     const cv = thumbCanvas();
     const c = cv.getContext('2d');
+    const d = CM.dims();
     c.fillStyle = '#fff'; c.fillRect(0, 0, cv.width, cv.height);
-    c.save(); c.scale(cv.width / CM.PANEL_W, cv.height / CM.PANEL_H);
+    c.save(); c.scale(cv.width / d.w, cv.height / d.h);
     CM.Render.frame(c, { id: def.id, color: color });
     c.restore();
     return cv;
@@ -350,8 +355,9 @@
 
   function addSticker(ch) {
     const e2 = CM.mk.sticker(ch);
-    e2.x = 120 + Math.random() * (CM.PANEL_W - 240);
-    e2.y = 160 + Math.random() * (CM.PANEL_H - 320);
+    const d = CM.dims();
+    e2.x = 120 + Math.random() * (d.w - 240);
+    e2.y = 160 + Math.random() * (d.h - 320);
     e2.rot = (Math.random() - 0.5) * 18;
     CM.Editor.add(e2);
     setTool('move');
@@ -412,6 +418,10 @@
   function optPaper(box) {
     box.appendChild(el('h3', 'opt-title', '🎨 Paper'));
     const p = CM.panel();
+    box.appendChild(group('Card shape', chips(
+      [{ id: 'portrait', label: '↕️ Tall' }, { id: 'landscape', label: '↔️ Wide' }],
+      CM.isLandscape() ? 'landscape' : 'portrait',
+      v => setOrientation(v))));
     box.appendChild(pickerGrid(CM.PAPERS, p.paper.id, paperThumb, d => {
       CM.History.push();
       p.paper = { id: d.id };
@@ -633,7 +643,7 @@
         const b = el('button', 'idea', t);
         b.addEventListener('click', () => {
           const txt = CM.mk.text({
-            text: wrapWords(t, 18), size: 46, y: CM.PANEL_H * 0.5,
+            text: wrapWords(t, 18), size: 46, y: CM.dims().h * 0.5,
             font: S.textDraft.font, color: S.textDraft.color, outline: S.textDraft.outline
           });
           CM.Editor.add(CM.Editor.place(txt));
@@ -708,16 +718,17 @@
       const id = CM.Assets.add(url);
       CM.Assets.decode(id).then(() => {
         const ar = im.naturalWidth / im.naturalHeight;
+        const d = CM.dims();
         let w, h;
         if (fullBleed) {
-          const k = Math.max(CM.PANEL_W / im.naturalWidth, CM.PANEL_H / im.naturalHeight);
+          const k = Math.max(d.w / im.naturalWidth, d.h / im.naturalHeight);
           w = im.naturalWidth * k; h = im.naturalHeight * k;
         } else {
-          w = CM.PANEL_W * 0.6; h = w / ar;
-          if (h > CM.PANEL_H * 0.55) { h = CM.PANEL_H * 0.55; w = h * ar; }
+          w = d.w * 0.6; h = w / ar;
+          if (h > d.h * 0.55) { h = d.h * 0.55; w = h * ar; }
         }
         const e2 = CM.mk.image(id, w, h);
-        if (fullBleed) { e2.x = CM.PANEL_W / 2; e2.y = CM.PANEL_H / 2; }
+        if (fullBleed) { e2.x = d.w / 2; e2.y = d.h / 2; }
         CM.Editor.add(e2);
         if (fullBleed) CM.Editor.sendToBack();
         setTool('move');
@@ -731,20 +742,33 @@
      PRINTING
      ============================================================ */
   let sheetBlobURL = null;
+  let sheetCanvas = null;
   let printPaper = 'letter';
   let printMode = 'card';       // 'card' (both sides, fold in half) | 'front' | 'back' (one side, full page)
 
+  /* Which way round the paper goes. The folded card puts two panels side by
+     side, so a tall card prints on a landscape sheet (fold left/right) and a
+     wide card on a portrait sheet (fold top/bottom). A single side filling the
+     page uses the sheet that matches the panel's own shape. */
+  function sheetSize(paperId, mode) {
+    const ps = CM.PAPER_SIZES[paperId] || CM.PAPER_SIZES.letter;
+    const single = mode === 'front' || mode === 'back';
+    const upright = single ? !CM.isLandscape() : CM.isLandscape();
+    if (!upright) return ps;
+    return { label: ps.label, w: ps.h, h: ps.w, css: ps.cssPortrait, ptW: ps.ptH, ptH: ps.ptW };
+  }
+
   function buildSheet(paperId, showFold, safeEdge, mode) {
     const DPI = 300;
-    const ps = CM.PAPER_SIZES[paperId];
+    const ps = sheetSize(paperId, mode);
     const single = mode === 'front' || mode === 'back';
-    /* the folded card prints landscape; a single side prints portrait so it can fill the page */
-    const sw = Math.round((single ? ps.h : ps.w) * DPI), sh = Math.round((single ? ps.w : ps.h) * DPI);
+    const sw = Math.round(ps.w * DPI), sh = Math.round(ps.h * DPI);
     const cv = document.createElement('canvas');
     cv.width = sw; cv.height = sh;
     const c = cv.getContext('2d');
     c.fillStyle = '#ffffff'; c.fillRect(0, 0, sw, sh);
 
+    const d = CM.dims();
     const m = safeEdge ? Math.round(0.2 * DPI) : 0;
     const draw = (panel, x, y, scale) => {
       c.save();
@@ -754,31 +778,47 @@
     };
 
     if (single) {
-      const scale = Math.min((sw - 2 * m) / CM.PANEL_W, (sh - 2 * m) / CM.PANEL_H);
-      const pw = CM.PANEL_W * scale, ph = CM.PANEL_H * scale;
+      const scale = Math.min((sw - 2 * m) / d.w, (sh - 2 * m) / d.h);
+      const pw = d.w * scale, ph = d.h * scale;
       draw(S.card.panels[mode], (sw - pw) / 2, (sh - ph) / 2, scale);
       return cv;
     }
 
-    const half = sw / 2;
-    const scale = Math.min((half - m) / CM.PANEL_W, (sh - 2 * m) / CM.PANEL_H);
-    const pw = CM.PANEL_W * scale, ph = CM.PANEL_H * scale;
-    const top = (sh - ph) / 2;
-
-    /* left half = back of the card, right half = front cover.
-       Both sit flush against the centre fold. */
-    draw(S.card.panels.back, half - pw, top, scale);
-    draw(S.card.panels.front, half, top, scale);
-
-    if (showFold) {
+    if (!CM.isLandscape()) {
+      /* left half = back of the card, right half = front cover.
+         Both sit flush against the centre fold. */
+      const half = sw / 2;
+      const scale = Math.min((half - m) / d.w, (sh - 2 * m) / d.h);
+      const pw = d.w * scale, ph = d.h * scale;
+      const top = (sh - ph) / 2;
+      draw(S.card.panels.back, half - pw, top, scale);
+      draw(S.card.panels.front, half, top, scale);
+      if (showFold) foldLine(c, half, 0, half, sh, DPI);
+    } else {
+      /* bottom half = front cover, top half = back of the card printed
+         upside down, so it reads the right way up once folded over. */
+      const half = sh / 2;
+      const scale = Math.min((sw - 2 * m) / d.w, (half - m) / d.h);
+      const pw = d.w * scale, ph = d.h * scale;
+      const left = (sw - pw) / 2;
+      draw(S.card.panels.front, left, half, scale);
       c.save();
-      c.strokeStyle = 'rgba(120,120,140,.55)';
-      c.lineWidth = Math.max(1, DPI / 150);
-      c.setLineDash([DPI / 22, DPI / 22]);
-      c.beginPath(); c.moveTo(half, 0); c.lineTo(half, sh); c.stroke();
+      c.translate(left + pw, half);
+      c.rotate(Math.PI);
+      CM.Render.panel(c, S.card.panels.back, scale);
       c.restore();
+      if (showFold) foldLine(c, 0, half, sw, half, DPI);
     }
     return cv;
+  }
+
+  function foldLine(c, x0, y0, x1, y1, DPI) {
+    c.save();
+    c.strokeStyle = 'rgba(120,120,140,.55)';
+    c.lineWidth = Math.max(1, DPI / 150);
+    c.setLineDash([DPI / 22, DPI / 22]);
+    c.beginPath(); c.moveTo(x0, y0); c.lineTo(x1, y1); c.stroke();
+    c.restore();
   }
 
   function refreshPrint() {
@@ -795,6 +835,7 @@
     printNote();
     setTimeout(() => {
       const cv = buildSheet(printPaper, showFold, safeEdge, printMode);
+      sheetCanvas = cv;
       cv.toBlob(blob => {
         if (sheetBlobURL) URL.revokeObjectURL(sheetBlobURL);
         sheetBlobURL = URL.createObjectURL(blob);
@@ -803,10 +844,16 @@
         const img = new Image();
         img.src = sheetBlobURL;
         prev.appendChild(img);
-        const ps = CM.PAPER_SIZES[printPaper];
-        $('#pageStyle').textContent = '@page { size: ' + (single ? ps.cssPortrait : ps.css) + '; margin: 0; }';
+        $('#pageStyle').textContent = '@page { size: ' + sheetSize(printPaper, printMode).css + '; margin: 0; }';
       }, 'image/png');
     }, 30);
+    const land = CM.isLandscape();
+    const labels = $('#ppLabels');
+    labels.classList.toggle('stacked', land);
+    labels.innerHTML = land
+      ? '<span>top half: back of card (upside down on purpose — it turns the right way up when folded)</span><span>bottom half: front cover</span>'
+      : '<span>← back of card</span><span>front cover →</span>';
+    $('#printPreview').classList.toggle('tall', land);
   }
 
   $('#paperRow').addEventListener('click', e => {
@@ -849,14 +896,40 @@
     if (img.complete) go(); else img.onload = go;
   });
 
+  function cardFileName(ext) {
+    const base = (S.card.name || 'my-card').replace(/[^\w\- ]+/g, '').trim() || 'my-card';
+    const suffix = printMode === 'card' ? '' : '-' + printMode;
+    return base.replace(/\s+/g, '-').toLowerCase() + suffix + '.' + ext;
+  }
+
+  function download(url, filename) {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    a.rel = 'noopener';
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+
   $('#btnSavePng').addEventListener('click', () => {
     if (!sheetBlobURL) { toast('Still getting ready…'); return; }
-    const a = document.createElement('a');
-    a.href = sheetBlobURL;
-    const suffix = printMode === 'card' ? '' : '-' + printMode;
-    a.download = (S.card.name || 'my-card').replace(/[^\w\- ]+/g, '') + suffix + '.png';
-    document.body.appendChild(a); a.click(); a.remove();
-    toast('Saved to your downloads 💾');
+    download(sheetBlobURL, cardFileName('png'));
+    toast('Picture saved to your downloads 🖼️');
+  });
+
+  $('#btnSavePdf').addEventListener('click', async () => {
+    if (!sheetCanvas) { toast('Still getting ready…'); return; }
+    busy(true, 'Making your PDF…');
+    try {
+      const blob = await CM.canvasToPdf(sheetCanvas, sheetSize(printPaper, printMode), S.card.name || 'My card');
+      const url = URL.createObjectURL(blob);
+      download(url, cardFileName('pdf'));
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      toast('PDF saved to your downloads 📄');
+    } catch (e) {
+      toast('Could not make the PDF — try Save picture instead');
+    } finally {
+      busy(false);
+    }
   });
 
   /* ============================================================
@@ -892,6 +965,7 @@
       const img = new Image();
       img.src = r.thumb || '';
       img.alt = r.name;
+      if (r.card && r.card.orient === 'landscape') t.classList.add('wide');
       t.appendChild(img);
       t.appendChild(el('b', null, (r.id === S.card.id ? '✏️ ' : '') + new Date(r.updated).toLocaleDateString()));
       const del = el('span', 'del', '✕');
@@ -912,6 +986,7 @@
           await CM.Store.setCurrent(rec.id);
           S.panelKey = 'front';
           syncTabs();
+          syncOrientation();
           CM.Editor.invalidate();
           renderOptions();
           updateHistoryButtons();
@@ -933,6 +1008,7 @@
       S.selId = null;
       S.panelKey = 'front';
       syncTabs();
+      syncOrientation();
       CM.Editor.invalidate();
       renderOptions();
       save();
@@ -972,6 +1048,33 @@
     refreshKeyStatus();
     renderOptions();
     toast('Key removed from this device');
+  });
+
+  /* ============================================================
+     ORIENTATION  (tall <-> wide)
+     ============================================================ */
+  function setOrientation(orient) {
+    if ((CM.isLandscape() ? 'landscape' : 'portrait') === orient) return;
+    CM.History.push();
+    CM.setOrientation(orient);
+    S.selId = null;
+    syncOrientation();
+    CM.Editor.invalidate();
+    renderOptions();
+    save();
+    toast(CM.isLandscape() ? 'Your card is wide now ↔️' : 'Your card is tall now ↕️');
+  }
+
+  function syncOrientation() {
+    const land = CM.isLandscape();
+    const b = $('#btnRotate');
+    b.title = land ? 'Make the card tall' : 'Make the card wide';
+    b.querySelector('b').textContent = land ? 'Tall' : 'Wide';
+    b.querySelector('span').textContent = land ? '↕️' : '↔️';
+  }
+
+  $('#btnRotate').addEventListener('click', () => {
+    setOrientation(CM.isLandscape() ? 'portrait' : 'landscape');
   });
 
   /* ============================================================
@@ -1025,12 +1128,12 @@
   }
   CM.onHistory = updateHistoryButtons;
 
-  $('#btnUndo').addEventListener('click', () => {
-    if (CM.History.undo()) { CM.Editor.invalidate(); renderOptions(); save(); }
-  });
-  $('#btnRedo').addEventListener('click', () => {
-    if (CM.History.redo()) { CM.Editor.invalidate(); renderOptions(); save(); }
-  });
+  function afterHistory() {
+    syncOrientation();
+    CM.Editor.invalidate(); renderOptions(); save();
+  }
+  $('#btnUndo').addEventListener('click', () => { if (CM.History.undo()) afterHistory(); });
+  $('#btnRedo').addEventListener('click', () => { if (CM.History.redo()) afterHistory(); });
 
   CM.onSelect = () => { if (S.tool === 'move') renderOptions(); };
   CM.onEditText = (elm) => openTextModal(elm);
@@ -1042,8 +1145,8 @@
     const meta = e.metaKey || e.ctrlKey;
     if (meta && e.key.toLowerCase() === 'z') {
       e.preventDefault();
-      if (e.shiftKey) { if (CM.History.redo()) { CM.Editor.invalidate(); renderOptions(); save(); } }
-      else { if (CM.History.undo()) { CM.Editor.invalidate(); renderOptions(); save(); } }
+      if (e.shiftKey) { if (CM.History.redo()) afterHistory(); }
+      else { if (CM.History.undo()) afterHistory(); }
       return;
     }
     if (meta && e.key.toLowerCase() === 'p') { e.preventDefault(); $('#btnPrint').click(); return; }
@@ -1070,6 +1173,7 @@
     } catch (e) { /* start fresh */ }
 
     syncTabs();
+    syncOrientation();
     setTool('move');
     updateHistoryButtons();
     CM.Editor.invalidate();

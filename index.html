@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@400..800&family=Bungee&family=Caveat:wght@400..700&family=Chewy&family=Fredoka:wght@300..700&family=Luckiest+Guy&family=Pacifico&family=Patrick+Hand&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/styles.css?v=1788000001">
+<link rel="stylesheet" href="css/styles.css?v=1789000519">
 </head>
 <body>
 
@@ -26,6 +26,7 @@
     <div class="top-actions">
       <button class="tbtn" id="btnUndo" title="Undo"><span>↩️</span><b>Undo</b></button>
       <button class="tbtn" id="btnRedo" title="Redo"><span>↪️</span><b>Redo</b></button>
+      <button class="tbtn" id="btnRotate" title="Make the card wide"><span>↔️</span><b>Wide</b></button>
       <button class="tbtn tbtn-cards" id="btnCards" title="My cards"><span>📚</span><b>My&nbsp;Cards</b></button>
       <button class="tbtn tbtn-print" id="btnPrint" title="Print"><span>🖨️</span><b>Print</b></button>
       <button class="tbtn tbtn-gear" id="btnGrownUps" title="Grown-ups">⚙️</button>
@@ -147,7 +148,8 @@
     </div>
     <div class="modal-actions">
       <button class="btn btn-ghost" data-close="1">Not yet</button>
-      <button class="btn" id="btnSavePng">💾 Save picture</button>
+      <button class="btn" id="btnSavePng">🖼️ Save picture</button>
+      <button class="btn" id="btnSavePdf">📄 Save PDF</button>
       <button class="btn btn-go" id="btnDoPrint">🖨️ Print it!</button>
     </div>
   </div>
@@ -216,12 +218,13 @@
 <div id="printSheet" aria-hidden="true"><img id="printImg" alt=""></div>
 <style id="pageStyle">@page { size: 11in 8.5in; margin: 0; }</style>
 
-<script src="js/data.js?v=1788000001"></script>
-<script src="js/model.js?v=1788000001"></script>
-<script src="js/render.js?v=1788000001"></script>
-<script src="js/editor.js?v=1788000001"></script>
-<script src="js/fill.js?v=1788000001"></script>
-<script src="js/ai.js?v=1788000001"></script>
-<script src="js/app.js?v=1788000001"></script>
+<script src="js/data.js?v=1789000519"></script>
+<script src="js/model.js?v=1789000519"></script>
+<script src="js/render.js?v=1789000519"></script>
+<script src="js/editor.js?v=1789000519"></script>
+<script src="js/fill.js?v=1789000519"></script>
+<script src="js/ai.js?v=1789000519"></script>
+<script src="js/pdf.js?v=1789000519"></script>
+<script src="js/app.js?v=1789000519"></script>
 </body>
 </html>

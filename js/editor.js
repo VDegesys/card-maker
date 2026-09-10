@@ -5,12 +5,12 @@
 'use strict';
 (function (CM) {
 
-  const W = CM.PANEL_W, H = CM.PANEL_H;
   const S = CM.state;
 
   let canvas, ctx, wrap, stage;
   let cssScale = 1;        // css px per panel unit
   let devScale = 1;        // device px per panel unit
+  let fitW = 0, fitH = 0;  // panel size the canvas was last fitted for
   let cache = null, cacheCtx = null, dirty = true;
   let live = null;         // stroke being drawn
   let eraseCursor = null;  // {x,y,r} while erasing
@@ -24,10 +24,12 @@
     const availW = stage.clientWidth - 30;
     const availH = stage.clientHeight - 30;
     if (availW <= 0 || availH <= 0) return;
+    const { w: W, h: H } = CM.dims();
+    fitW = W; fitH = H;
     const ratio = W / H;
     let cw = availW, ch = cw / ratio;
     if (ch > availH) { ch = availH; cw = ch * ratio; }
-    cw = Math.max(120, Math.floor(cw)); ch = Math.max(180, Math.floor(ch));
+    cw = Math.max(120, Math.floor(cw)); ch = Math.max(120, Math.floor(ch));
 
     wrap.style.width = cw + 'px';
     wrap.style.height = ch + 'px';
@@ -49,7 +51,13 @@
   }
 
   /* ---------------- drawing loop ---------------- */
-  function invalidate() { dirty = true; schedule(); }
+  function invalidate() {
+    dirty = true;
+    /* the card may have been turned (rotate, undo, opening another card) */
+    const d = CM.dims();
+    if (canvas && (d.w !== fitW || d.h !== fitH)) { fit(); return; }
+    schedule();
+  }
   function schedule() {
     if (rafPending) return;
     rafPending = true;
@@ -315,6 +323,7 @@
       return;
     }
     if (drag.mode === 'move') {
+      const { w: W, h: H } = CM.dims();
       drag.el.x = clamp(x - drag.dx, -60, W + 60);
       drag.el.y = clamp(y - drag.dy, -60, H + 60);
       drag.moved = true;
@@ -334,6 +343,7 @@
       /* corner handle: uniform scale, so the width-to-height ratio never changes */
       const d = Math.hypot(x - drag.el.x, y - drag.el.y) || 1;
       const k = clamp(d / drag.d0, 0.12, 12);
+      const { w: W, h: H } = CM.dims();
       if (drag.base != null) drag.el.size = clamp(drag.base * k, 12, 900);
       else { drag.el.w = clamp(drag.bw * k, 20, W * 3); drag.el.h = clamp(drag.bh * k, 20, H * 3); }
       invalidate();
@@ -345,6 +355,7 @@
       const want = (drag.axis === 'w' ? lx : ly) - 12;               // 12 = handle padding
       const k = clamp(want / (drag.half || 1), 0.05, 20);
       const el = drag.el;
+      const { w: W, h: H } = CM.dims();
       if (drag.scalable) {
         const v = clamp(drag.s0 * k, 0.2, 6);
         if (drag.axis === 'w') el.sx = v; else el.sy = v;
@@ -433,6 +444,7 @@
 
     /* keep a newly added element inside the panel and sensibly sized */
     place(el) {
+      const { w: W, h: H } = CM.dims();
       const [hw, hh] = CM.halfSize(el);
       const maxW = W * 0.86, maxH = H * 0.72;
       if (hw * 2 > maxW || hh * 2 > maxH) {
